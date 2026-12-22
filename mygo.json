@@ -1,0 +1,8 @@
+{
+  "name": "Clm0123",
+  "slug": "clm0123",
+  "identifier": "dev.clm0123.monitor",
+  "version": "1.0.0",
+  "main": ".",
+  "icon": "resources/icon.png"
+}

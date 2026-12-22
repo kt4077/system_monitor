@@ -1,0 +1,69 @@
+# MyGo live reload and release builds
+.mygo/
+dist/
+/build/
+/bin/
+/*.app/
+/*.dmg
+/*.exe
+/clm0123-*.tar.gz
+/clm0123-*.deb
+/clm0123-*.rpm
+/clm0123-*.zip
+
+# Binaries built by Go and scripts/package.sh
+/system_monitor
+/Clm0123
+/clm0123
+/vpnhelper
+/vpn-helper
+/cmd/vpnhelper/vpnhelper
+/cmd/vpnhelper/vpnhelper.exe
+/resources/vpn-helper
+/resources/vpn-helper.exe
+
+# Local test and profiling output
+*.test
+*.test.exe
+*.prof
+/coverage.out
+/coverage.html
+/go.work
+/go.work.sum
+
+# Local Clm0123 data, SQLite sidecars and exported backups
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.before-*
+*.sqlite
+*.sqlite3
+/settings.json
+/settings.json.before-*
+/known_hosts
+/proxy-restore.json
+/proxy-restore.json.tmp
+/Clm0123-*.zip
+/clm-import-*/
+*.log
+
+# Local environment and private keys
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+
+# OS metadata, editor settings and local design references
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+/参考图/
