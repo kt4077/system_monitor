@@ -199,6 +199,10 @@ go build ./... && GOOS=linux go build ./... && GOOS=windows go build ./...
 | Linux amd64 / arm64 | binary, `.tar.gz` (with install.sh), `.deb`, `.rpm`, `PKGBUILD` |
 | Windows amd64 / arm64 | `Clm0123.exe`, `clm0123-<version>-windows-<arch>.zip` |
 
+### Continuous packaging
+
+A merge into `main` runs [`.github/workflows/build.yml`](.github/workflows/build.yml): it vets and tests the tree, packages macOS (universal `.dmg`), Linux (amd64 / arm64) and Windows (amd64 / arm64), uploads the installers as workflow artifacts, and publishes them as a pre-release tagged `build-<run number>`. Other branches run nothing.
+
 Launch at login: macOS writes `~/Library/LaunchAgents/dev.clm0123.monitor.plist` and runs `launchctl bootstrap`;
 Linux writes `~/.config/autostart/clm0123.desktop`; Windows writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 

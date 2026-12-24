@@ -199,6 +199,10 @@ go build ./... && GOOS=linux go build ./... && GOOS=windows go build ./...
 | Linux amd64 / arm64 | 可执行文件、`.tar.gz`（含 install.sh）、`.deb`、`.rpm`、`PKGBUILD` |
 | Windows amd64 / arm64 | `Clm0123.exe`、`clm0123-<版本>-windows-<架构>.zip` |
 
+### 自动打包
+
+合并到 `main` 会触发 [`.github/workflows/build.yml`](.github/workflows/build.yml)：先 `go vet` 与 `go test`，再打 macOS（universal `.dmg`）、Linux（amd64 / arm64）、Windows（amd64 / arm64）三端安装包，作为工作流产物上传，并发布一个标签为 `build-<运行序号>` 的预发布版本。其他分支不会触发。
+
 开机自动启动：macOS 写 `~/Library/LaunchAgents/dev.clm0123.monitor.plist` 并 `launchctl bootstrap`，
 Linux 写 `~/.config/autostart/clm0123.desktop`，Windows 写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。
 
