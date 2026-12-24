@@ -193,10 +193,12 @@ jobs:
       - name: Package macOS
         run: ./scripts/package.sh -v "${{ needs.prepare.outputs.version }}" -p darwin/universal -o dist
 
+      # package.sh leaves the disk image inside dist/darwin-universal/,
+      # not at the top of dist.
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/*.dmg
+          path: dist/**/*.dmg
           if-no-files-found: error
 
   release:
