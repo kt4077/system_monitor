@@ -1,0 +1,158 @@
+# Packages Clm0123 for every desktop platform whenever a change lands on
+# main (a pull request merged into it, or a direct push). Nothing runs for
+# other branches.
+#
+# The build uses the published github.com/egoist/mygo module: go.mod points
+# at ../ for local development, and that directory does not exist here, so
+# the replace is dropped and the version required in go.mod is fetched.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-main
+  cancel-in-progress: true
+
+env:
+  # go get below adds requirements to go.mod in the runner's copy; the
+  # repository is never written back.
+  GOFLAGS: -mod=mod
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Point at the published MyGo
+        run: |
+          go mod edit -dropreplace=github.com/egoist/mygo
+          go mod download github.com/egoist/mygo
+          version=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
+          go get "github.com/egoist/mygo/cmd/mygo@$version"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -timeout 10m
+
+  linux:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Point at the published MyGo
+        run: |
+          go mod edit -dropreplace=github.com/egoist/mygo
+          go mod download github.com/egoist/mygo
+          version=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
+          go get "github.com/egoist/mygo/cmd/mygo@$version"
+
+      # Linux and Windows both compile anywhere (MyGo needs no cgo), and
+      # this runner has zip and shasum, which package.sh uses for the
+      # Windows archives and checksums.
+      - name: Package Linux and Windows
+        run: ./scripts/package.sh -p linux/amd64,linux/arm64,windows/amd64,windows/arm64 -o dist
+
+      # package.sh leaves the Linux packages inside dist/linux-<arch>/ and
+      # the Windows archives at the top of dist: collect the installable
+      # files flat, so the release job does not need to know the layout.
+      - name: Collect packages
+        run: |
+          mkdir -p out
+          cp dist/linux-*/clm0123-*.tar.gz dist/linux-*/clm0123_*.deb dist/linux-*/clm0123-*.rpm dist/*.zip out/
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-windows
+          path: out/*
+          if-no-files-found: error
+
+  macos:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Point at the published MyGo
+        run: |
+          go mod edit -dropreplace=github.com/egoist/mygo
+          go mod download github.com/egoist/mygo
+          version=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
+          go get "github.com/egoist/mygo/cmd/mygo@$version"
+
+      # The universal .app and .dmg are made on a Mac: lipo joins the two
+      # vpn-helper builds and hdiutil writes the disk image.
+      - name: Package macOS
+        run: ./scripts/package.sh -p darwin/universal -o dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > checksums.txt
+          cat checksums.txt
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(sed -n 's/.*"version"[^"]*"\([^"]*\)".*/\1/p' mygo.json)
+          tag="build-${{ github.run_number }}"
+          title="Clm0123 v${version} · build ${{ github.run_number }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" dist/* \
+              --target "${{ github.sha }}" \
+              --title "$title" \
+              --prerelease \
+              --generate-notes
+          fi
