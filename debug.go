@@ -116,11 +116,11 @@ func setupDebug(a *app) {
 				a.acc.SetTitleForScript(v)
 			}
 			if os.Getenv("CLM_ACC_SEED") != "" && a.acc != nil {
-				_ = a.acc.Add("云厂商", "阿里云", "root@example.com", "Ali@2026!x", "console.aliyun.com", "生产环境主账号")
-				_ = a.acc.Add("云厂商", "腾讯云", "admin", "Tx!8848pass", "console.cloud.tencent.com", "")
-				_ = a.acc.Add("服务器", "prod-01", "root", "Pr0d#server", "192.168.0.101", "只允许密钥登录")
-				_ = a.acc.Add("社交媒体", "知乎", "jcf@qq.com", "Zhihu-2026", "zhihu.com", "")
-				_ = a.acc.Add("", "家庭路由器", "admin", "admin123", "192.168.1.1", "改了记得同步")
+				_ = a.acc.Add("云服务", "对象存储控制台", "demo@example.com", "Demo@2026!x", "console.example.com", "演示账号")
+				_ = a.acc.Add("云服务", "域名解析", "demo@example.com", "Dns!8848demo", "dns.example.com", "")
+				_ = a.acc.Add("开发工具", "代码托管", "dev", "Git#demo-2026", "git.example.com", "只读令牌")
+				_ = a.acc.Add("社区", "技术论坛", "demo@example.com", "Forum-2026", "bbs.example.com", "")
+				_ = a.acc.Add("", "内部测试站", "admin", "demo1234", "test.example.com", "改了记得同步")
 			}
 		}
 		if t == "mdpage" {
@@ -624,8 +624,19 @@ func setupDebug(a *app) {
 		png, err := a.win.CapturePage()
 		if err != nil {
 			println("capture:", err.Error())
-		} else if err := os.WriteFile(path, png, 0o644); err != nil {
-			println("write:", err.Error())
+		} else {
+			// Masks what a screenshot must not carry, such as the machine
+			// name in the sidebar's foot.
+			if spec := os.Getenv("CLM_MOSAIC"); spec != "" {
+				if masked, err := applyMosaic(png, spec); err != nil {
+					println("mosaic:", err.Error())
+				} else {
+					png = masked
+				}
+			}
+			if err := os.WriteFile(path, png, 0o644); err != nil {
+				println("write:", err.Error())
+			}
 		}
 		if os.Getenv("CLM_QUIT") == "1" {
 			time.Sleep(200 * time.Millisecond)
