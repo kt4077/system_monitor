@@ -201,7 +201,7 @@ go build ./... && GOOS=linux go build ./... && GOOS=windows go build ./...
 
 ### 自动打包
 
-合并到 `main` 会触发 [`.github/workflows/build.yml`](.github/workflows/build.yml)：先 `go vet` 与 `go test`，再打 macOS（universal `.dmg`）、Linux（amd64 / arm64）、Windows（amd64 / arm64）三端安装包，作为工作流产物上传，并发布一个标签为 `build-<运行序号>` 的预发布版本。其他分支不会触发。
+合并到 `main` 会触发 [`.github/workflows/build.yml`](.github/workflows/build.yml)：先 `go vet` 与 `go test`，再打 macOS（universal `.dmg`）、Linux（amd64 / arm64）、Windows（amd64 / arm64）三端安装包，作为 GitHub Release 发布。版本号自动递增：取最新的 `v*` 标签，补丁号 +1（`v1.0.0` → `v1.0.1`），随发布一起打上标签；还没有任何标签时用 `mygo.json` 里的版本作为第一个。想升次版本或主版本，自己推一个标签（如 `v1.1.0`），下一次合并会从它继续递增。其他分支不会触发。
 
 开机自动启动：macOS 写 `~/Library/LaunchAgents/dev.clm0123.monitor.plist` 并 `launchctl bootstrap`，
 Linux 写 `~/.config/autostart/clm0123.desktop`，Windows 写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。
