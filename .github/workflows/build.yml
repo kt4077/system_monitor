@@ -193,12 +193,13 @@ jobs:
       - name: Package macOS
         run: ./scripts/package.sh -v "${{ needs.prepare.outputs.version }}" -p darwin/universal -o dist
 
-      # package.sh leaves the disk image inside dist/darwin-universal/,
-      # not at the top of dist.
+      # package.sh leaves the disk image inside dist/darwin-universal/, not
+      # at the top of dist: name the folder so the artifact holds the file
+      # at its root, and the release job gets every platform flat.
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/**/*.dmg
+          path: dist/darwin-universal/*.dmg
           if-no-files-found: error
 
   release:
@@ -218,7 +219,13 @@ jobs:
       - name: Checksums
         run: |
           cd dist
-          sha256sum * > checksums.txt
+          # Files only: an artifact that came in a folder is skipped here
+          # rather than failing the release; the upload below does the same.
+          files=()
+          for f in *; do
+            [ -f "$f" ] && [ "$f" != checksums.txt ] && files+=("$f")
+          done
+          sha256sum "${files[@]}" > checksums.txt
           cat checksums.txt
 
       - name: Publish release
@@ -230,15 +237,16 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           title="Clm0123 v${VERSION}"
+          files=$(find dist -maxdepth 1 -type f ! -name checksums.txt | sort)
           if gh release view "$TAG" >/dev/null 2>&1; then
             # A re-run of a workflow whose release already exists.
-            gh release upload "$TAG" dist/* --clobber
+            gh release upload "$TAG" $files dist/checksums.txt --clobber
             exit 0
           fi
           # The tag is created with the release, at the commit that was
           # built. If someone already pushed it, the release is made on it.
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/* --title "$title" --generate-notes
+            gh release create "$TAG" $files dist/checksums.txt --title "$title" --generate-notes
           else
-            gh release create "$TAG" dist/* --target "$SHA" --title "$title" --generate-notes
+            gh release create "$TAG" $files dist/checksums.txt --target "$SHA" --title "$title" --generate-notes
           fi
