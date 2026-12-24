@@ -1,6 +1,12 @@
 # Packages Clm0123 for every desktop platform whenever a change lands on
-# main (a pull request merged into it, or a direct push). Nothing runs for
-# other branches.
+# main (a pull request merged into it, or a direct push), and publishes the
+# packages as a GitHub Release. Nothing runs for other branches.
+#
+# Versions go up by themselves: the latest v* tag is found, its patch number
+# is bumped (v1.0.0 -> v1.0.1), and that tag is created by the release job
+# once every platform has built. With no tag yet, the version in mygo.json
+# seeds the first one. To bump the major or minor number instead, push the
+# tag yourself (e.g. v1.1.0); the next merge continues from it.
 #
 # The build uses the published github.com/egoist/mygo module: go.mod points
 # at ../ for local development, and that directory does not exist here, so
@@ -25,6 +31,44 @@ env:
   GOFLAGS: -mod=mod
 
 jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Next version
+        id: version
+        run: |
+          latest=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+          head=$(git rev-parse HEAD)
+          if [ -z "$latest" ]; then
+            # No tag yet: the version in mygo.json seeds the first one.
+            version=$(sed -n 's/.*"version"[^"]*"\([^"]*\)".*/\1/p' mygo.json)
+          elif [ "$(git rev-list -n 1 "$latest")" = "$head" ]; then
+            # This commit is already tagged (a re-run of the workflow):
+            # keep its version rather than tagging it twice.
+            version=${latest#v}
+          else
+            # Bump the patch number: v1.0.0 -> v1.0.1.
+            base=${latest#v}
+            major=${base%%.*}
+            rest=${base#*.}
+            minor=${rest%%.*}
+            patch=${rest#*.}
+            patch=$(( ${patch:-0} + 1 ))
+            version="$major.$minor.$patch"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Next version: v$version"
+
   test:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -51,7 +95,7 @@ jobs:
 
   linux:
     if: github.ref == 'refs/heads/main'
-    needs: test
+    needs: [prepare, test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,30 +112,66 @@ jobs:
           version=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
           go get "github.com/egoist/mygo/cmd/mygo@$version"
 
-      # Linux and Windows both compile anywhere (MyGo needs no cgo), and
-      # this runner has zip and shasum, which package.sh uses for the
-      # Windows archives and checksums.
-      - name: Package Linux and Windows
-        run: ./scripts/package.sh -p linux/amd64,linux/arm64,windows/amd64,windows/arm64 -o dist
+      # The version passed here names the files after the tag the release
+      # job creates.
+      - name: Package Linux
+        run: ./scripts/package.sh -v "${{ needs.prepare.outputs.version }}" -p linux/amd64,linux/arm64 -o dist
 
-      # package.sh leaves the Linux packages inside dist/linux-<arch>/ and
-      # the Windows archives at the top of dist: collect the installable
-      # files flat, so the release job does not need to know the layout.
+      # package.sh leaves the packages inside dist/linux-<arch>/: collect
+      # the installable files flat, so the release job does not need to
+      # know the layout.
       - name: Collect packages
         run: |
           mkdir -p out
-          cp dist/linux-*/clm0123-*.tar.gz dist/linux-*/clm0123_*.deb dist/linux-*/clm0123-*.rpm dist/*.zip out/
+          cp dist/linux-*/clm0123-*.tar.gz dist/linux-*/clm0123_*.deb dist/linux-*/clm0123-*.rpm out/
           ls -lh out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-windows
+          name: linux
+          path: out/*
+          if-no-files-found: error
+
+  windows:
+    if: github.ref == 'refs/heads/main'
+    needs: [prepare, test]
+    # Still compiled on Linux: MyGo needs no cgo, and package.sh zips the
+    # result with the zip tool, which the Windows runners do not carry.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Point at the published MyGo
+        run: |
+          go mod edit -dropreplace=github.com/egoist/mygo
+          go mod download github.com/egoist/mygo
+          version=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
+          go get "github.com/egoist/mygo/cmd/mygo@$version"
+
+      - name: Package Windows
+        run: ./scripts/package.sh -v "${{ needs.prepare.outputs.version }}" -p windows/amd64,windows/arm64 -o dist
+
+      # package.sh leaves the Windows archives at the top of dist.
+      - name: Collect packages
+        run: |
+          mkdir -p out
+          cp dist/*.zip out/
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
           path: out/*
           if-no-files-found: error
 
   macos:
     if: github.ref == 'refs/heads/main'
-    needs: test
+    needs: [prepare, test]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -111,17 +191,19 @@ jobs:
       # The universal .app and .dmg are made on a Mac: lipo joins the two
       # vpn-helper builds and hdiutil writes the disk image.
       - name: Package macOS
-        run: ./scripts/package.sh -p darwin/universal -o dist
+        run: ./scripts/package.sh -v "${{ needs.prepare.outputs.version }}" -p darwin/universal -o dist
 
+      # package.sh leaves the disk image inside dist/darwin-universal/,
+      # not at the top of dist.
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/*.dmg
+          path: dist/**/*.dmg
           if-no-files-found: error
 
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [linux, macos]
+    needs: [prepare, linux, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -139,20 +221,24 @@ jobs:
           sha256sum * > checksums.txt
           cat checksums.txt
 
-      - name: Publish pre-release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ github.sha }}
         run: |
-          version=$(sed -n 's/.*"version"[^"]*"\([^"]*\)".*/\1/p' mygo.json)
-          tag="build-${{ github.run_number }}"
-          title="Clm0123 v${version} · build ${{ github.run_number }}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --clobber
+          title="Clm0123 v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A re-run of a workflow whose release already exists.
+            gh release upload "$TAG" dist/* --clobber
+            exit 0
+          fi
+          # The tag is created with the release, at the commit that was
+          # built. If someone already pushed it, the release is made on it.
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" dist/* --title "$title" --generate-notes
           else
-            gh release create "$tag" dist/* \
-              --target "${{ github.sha }}" \
-              --title "$title" \
-              --prerelease \
-              --generate-notes
+            gh release create "$TAG" dist/* --target "$SHA" --title "$title" --generate-notes
           fi

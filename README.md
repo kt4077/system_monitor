@@ -201,7 +201,7 @@ go build ./... && GOOS=linux go build ./... && GOOS=windows go build ./...
 
 ### Continuous packaging
 
-A merge into `main` runs [`.github/workflows/build.yml`](.github/workflows/build.yml): it vets and tests the tree, packages macOS (universal `.dmg`), Linux (amd64 / arm64) and Windows (amd64 / arm64), uploads the installers as workflow artifacts, and publishes them as a pre-release tagged `build-<run number>`. Other branches run nothing.
+A merge into `main` runs [`.github/workflows/build.yml`](.github/workflows/build.yml): it vets and tests the tree, packages macOS (universal `.dmg`), Linux (amd64 / arm64) and Windows (amd64 / arm64), and publishes them as a GitHub Release. The version goes up by itself — the latest `v*` tag is bumped by its patch number (`v1.0.0` → `v1.0.1`) and created with the release; with no tag yet, the version in `mygo.json` seeds the first one. Push a tag yourself (e.g. `v1.1.0`) to bump the minor or major number. Other branches run nothing.
 
 Launch at login: macOS writes `~/Library/LaunchAgents/dev.clm0123.monitor.plist` and runs `launchctl bootstrap`;
 Linux writes `~/.config/autostart/clm0123.desktop`; Windows writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
